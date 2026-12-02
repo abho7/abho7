@@ -4,7 +4,7 @@ name: refresh stats
 # redraws immediately; the bot's own commits only touch *.svg and never match.
 on:
   schedule:
-    - cron: "17 5 * * *"
+    - cron: "17 5 * * 1"    # Mondays, 05:17 UTC
   workflow_dispatch:
   push:
     branches: [main]
@@ -34,7 +34,7 @@ jobs:
 
       - name: Commit whatever changed
         run: |
-          FILES="stats.svg streak.svg langs.svg year.svg hd-*.svg"
+          FILES="stats.svg langs.svg year.svg hd-*.svg"
           if [ -z "$(git status --porcelain -- $FILES)" ]; then
             echo "no change"
             exit 0

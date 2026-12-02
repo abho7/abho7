@@ -5,8 +5,7 @@ No third-party services and no dependencies — standard library only.
 
 Outputs, all sharing one visual language:
   stats.svg   hero total + weekly sparkline
-  streak.svg  current and longest streak
-  langs.svg   top languages, by bytes and by repo count
+  langs.svg   top languages, by bytes and by repo count (archived repos excluded)
   year.svg    the year as a character map, in a four-step character ramp
 
 Every file uses one grey ink, a monospace face, a transparent
@@ -24,7 +23,7 @@ import json
 import os
 import sys
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 
 API = "https://api.github.com/graphql"
 
@@ -46,6 +45,7 @@ query($login: String!, $from: DateTime!, $to: DateTime!) {
     repositories(first: 100, ownerAffiliations: OWNER, isFork: false,
                  privacy: PUBLIC) {
       nodes {
+        isArchived
         languages(first: 12, orderBy: {field: SIZE, direction: DESC}) {
           edges { size node { name } }
         }
@@ -129,11 +129,6 @@ def fetch(login, token):
     return user
 
 
-def pretty(iso):
-    d = date.fromisoformat(iso)
-    return f"{MON[d.month - 1]} {d.day}"
-
-
 def streaks(days):
     """Current and longest runs of days with at least one contribution.
 
@@ -165,6 +160,8 @@ def streaks(days):
 def languages(repos):
     by_size, by_repo = {}, {}
     for node in repos:
+        if node.get("isArchived"):      # finished coursework shouldn't shape the card
+            continue
         edges = (node.get("languages") or {}).get("edges") or []
         for e in edges:
             name = e["node"]["name"]
@@ -286,30 +283,6 @@ def draw_stats(s):
     ex, ey = pts[-1]
     p.append(f'<circle cx="{ex - 2:.1f}" cy="{ey:.1f}" r="4.5" class="e-f r" '
              f'stroke-width="2" opacity="0">{fade(0.50 + REVEAL, 0.35)}</circle>')
-    p.append("</svg>")
-    return "".join(p)
-
-
-def draw_streak(s):
-    """Current and longest streak, split by a hairline."""
-    H = 96
-    cells = []
-    for k, lab in (("current", "current streak"), ("longest", "longest streak")):
-        r = s[k]
-        span = (f"{pretty(r['start'])} &#8211; {pretty(r['end'])}"
-                if r["length"] else "&#8212;")
-        cells.append((r["length"], lab, span))
-
-    p = [head(WIDTH, H)]
-    mid = WIDTH / 2
-    p.append(f'<line x1="{mid:.0f}" y1="16" x2="{mid:.0f}" y2="80" '
-             f'class="u-s" stroke-width="1" opacity="0">{fade(0.20)}</line>')
-    for i, (val, lab, span) in enumerate(cells):
-        x = LEFT if i == 0 else mid + LEFT
-        p.append(f'<g opacity="0">{fade(0.12 + i * 0.14)}'
-                 + label(x, 44, f"{val}", 34, "e-f", extra=' font-weight="600"')
-                 + label(x, 64, lab, 11)
-                 + label(x, 80, span, 10) + '</g>')
     p.append("</svg>")
     return "".join(p)
 
@@ -465,7 +438,7 @@ def main():
     out_dir = os.environ.get("OUT_DIR", ".")
 
     s = summarise(fetch(login, token))
-    files = {"stats.svg": draw_stats(s), "streak.svg": draw_streak(s),
+    files = {"stats.svg": draw_stats(s),
              "langs.svg": draw_langs(s), "year.svg": draw_year(s)}
     for word in ("running", "how its built", "stats", "about this page"):
         files[f"hd-{word.replace(' ', '-')}.svg"] = draw_heading(word)
